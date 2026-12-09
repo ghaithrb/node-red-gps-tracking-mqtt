@@ -1,0 +1,826 @@
+[
+  {
+    "id": "tab_gps",
+    "type": "tab",
+    "label": "Tracking GPS (MQTT)",
+    "disabled": false,
+    "info": "Suivi GPS en temps réel via MQTT. Topic : tracking/gps. Format JSON : {\"lat\":48.8566,\"lon\":2.3522,\"speed\":12.3}"
+  },
+  {
+    "id": "mqtt_broker",
+    "type": "mqtt-broker",
+    "name": "Mosquitto local",
+    "broker": "localhost",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthRetain": "false",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closeRetain": "false",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willRetain": "false",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "ui_tab_gps",
+    "type": "ui_tab",
+    "name": "Tracking GPS",
+    "icon": "dashboard",
+    "disabled": false,
+    "hidden": false
+  },
+  {
+    "id": "ui_grp_map",
+    "type": "ui_group",
+    "name": "Carte",
+    "tab": "ui_tab_gps",
+    "order": 1,
+    "disp": true,
+    "width": "12",
+    "collapse": false,
+    "className": ""
+  },
+  {
+    "id": "ui_grp_info",
+    "type": "ui_group",
+    "name": "Suivi",
+    "tab": "ui_tab_gps",
+    "order": 2,
+    "disp": true,
+    "width": "6",
+    "collapse": false,
+    "className": ""
+  },
+  {
+    "id": "ui_grp_ctrl",
+    "type": "ui_group",
+    "name": "Contrôle",
+    "tab": "ui_tab_gps",
+    "order": 3,
+    "disp": true,
+    "width": "6",
+    "collapse": false,
+    "className": ""
+  },
+  {
+    "id": "wm_map",
+    "type": "worldmap",
+    "z": "tab_gps",
+    "name": "Carte GPS",
+    "lat": "48.8566",
+    "lon": "2.3522",
+    "zoom": "12",
+    "layer": "OSMG",
+    "cluster": "",
+    "maxage": "",
+    "usermenu": "show",
+    "layers": "show",
+    "panit": "false",
+    "panlock": "false",
+    "zoomlock": "false",
+    "hiderightclick": "false",
+    "coords": "deg",
+    "showgrid": "false",
+    "allowFileDrop": "false",
+    "path": "/worldmap",
+    "overlist": "DR,CO,RA,DN,HM",
+    "maplist": "OSMG,OSMC,EsriC,EsriS,UKOS",
+    "mapname": "",
+    "mapurl": "",
+    "mapopt": "",
+    "mapwms": false,
+    "x": 1150,
+    "y": 200,
+    "wires": []
+  },
+  {
+    "id": "c1",
+    "type": "comment",
+    "z": "tab_gps",
+    "name": "1) Simulateur GPS (remplace un vrai module GPS)",
+    "info": "Toutes les 2 s, un point est calculé le long d'un trajet fictif puis publié sur tracking/gps.",
+    "x": 200,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "inj_sim",
+    "type": "inject",
+    "z": "tab_gps",
+    "name": "Tick 2 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "2",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "3",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 120,
+    "y": 100,
+    "wires": [
+      [
+        "fn_sim"
+      ]
+    ]
+  },
+  {
+    "id": "fn_sim",
+    "type": "function",
+    "z": "tab_gps",
+    "name": "Simulation du trajet",
+    "func": "// Simulation accélérée d'un objet qui parcourt une boucle de points (Paris)\nconst WP = [\n  [48.8530, 2.3499],  // Notre-Dame\n  [48.8606, 2.3376],  // Louvre\n  [48.8656, 2.3212],  // Concorde\n  [48.8584, 2.2945],  // Tour Eiffel      (hors zone)\n  [48.8738, 2.2950],  // Arc de Triomphe  (hors zone)\n  [48.8867, 2.3431]   // Sacré-Coeur      (hors zone)\n];\nconst STEP = 150;  // mètres parcourus à chaque tick (simulation accélérée)\nconst R = 6371000, rad = x => x * Math.PI / 180;\nfunction dist(a, b) {\n  const dLat = rad(b[0] - a[0]), dLon = rad(b[1] - a[1]);\n  const h = Math.sin(dLat / 2) ** 2 +\n            Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLon / 2) ** 2;\n  return 2 * R * Math.asin(Math.sqrt(h));\n}\nlet st = context.get('st') || { seg: 0, d: 0 };\nst.d += STEP;\nlet a = WP[st.seg], b = WP[(st.seg + 1) % WP.length], len = dist(a, b);\nwhile (st.d >= len) {\n  st.d -= len;\n  st.seg = (st.seg + 1) % WP.length;\n  a = WP[st.seg]; b = WP[(st.seg + 1) % WP.length]; len = dist(a, b);\n}\nconst r = st.d / len;\ncontext.set('st', st);\nconst jitter = () => (Math.random() - 0.5) * 0.00004;   // bruit GPS léger\nmsg.payload = {\n  lat: +(a[0] + (b[0] - a[0]) * r + jitter()).toFixed(6),\n  lon: +(a[1] + (b[1] - a[1]) * r + jitter()).toFixed(6),\n  speed: +(30 + Math.random() * 25).toFixed(1)\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 330,
+    "y": 100,
+    "wires": [
+      [
+        "mqtt_out_gps"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_out_gps",
+    "type": "mqtt out",
+    "z": "tab_gps",
+    "name": "Publier tracking/gps",
+    "topic": "tracking/gps",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "mqtt_broker",
+    "x": 580,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "c2",
+    "type": "comment",
+    "z": "tab_gps",
+    "name": "2) Réception MQTT et traitement",
+    "info": "Souscription à tracking/gps, validation, calcul de la distance au centre de la zone, puis distribution vers carte, historique, géofence et dashboard.",
+    "x": 200,
+    "y": 170,
+    "wires": []
+  },
+  {
+    "id": "mqtt_in_gps",
+    "type": "mqtt in",
+    "z": "tab_gps",
+    "name": "Recevoir tracking/gps",
+    "topic": "tracking/gps",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "mqtt_broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 230,
+    "wires": [
+      [
+        "fn_valid",
+        "dbg_in"
+      ]
+    ]
+  },
+  {
+    "id": "dbg_in",
+    "type": "debug",
+    "z": "tab_gps",
+    "name": "GPS reçu",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 380,
+    "y": 170,
+    "wires": []
+  },
+  {
+    "id": "fn_valid",
+    "type": "function",
+    "z": "tab_gps",
+    "name": "Valider + enrichir",
+    "func": "// Validation du message + calcul de la distance au centre de la zone\nconst p = msg.payload;\nif (!p || typeof p !== 'object' ||\n    typeof p.lat !== 'number' || typeof p.lon !== 'number' ||\n    p.lat < -90 || p.lat > 90 || p.lon < -180 || p.lon > 180) {\n  node.warn('Message GPS invalide');\n  return [null, msg];\n}\nconst zone = flow.get('zone') || { lat: 48.8566, lon: 2.3522, radius: 3000 };\nconst R = 6371000, rad = x => x * Math.PI / 180;\nconst dLat = rad(zone.lat - p.lat), dLon = rad(zone.lon - p.lon);\nconst h = Math.sin(dLat / 2) ** 2 +\n          Math.cos(rad(p.lat)) * Math.cos(rad(zone.lat)) * Math.sin(dLon / 2) ** 2;\nconst d = 2 * R * Math.asin(Math.sqrt(h));\nmsg.payload = {\n  lat: p.lat,\n  lon: p.lon,\n  speed: (typeof p.speed === 'number') ? p.speed : 0,\n  ts: Date.now(),\n  distZone: Math.round(d),\n  inZone: d <= zone.radius\n};\nreturn [msg, null];",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 400,
+    "y": 230,
+    "wires": [
+      [
+        "fn_map",
+        "fn_jsonl",
+        "fn_geo",
+        "fn_dash"
+      ],
+      [
+        "dbg_invalid"
+      ]
+    ]
+  },
+  {
+    "id": "dbg_invalid",
+    "type": "debug",
+    "z": "tab_gps",
+    "name": "Message invalide",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 650,
+    "y": 290,
+    "wires": []
+  },
+  {
+    "id": "fn_map",
+    "type": "function",
+    "z": "tab_gps",
+    "name": "Format worldmap",
+    "func": "// Format attendu par le noeud worldmap\nconst p = msg.payload;\nmsg.payload = {\n  name: \"Objet-01\",\n  lat: p.lat,\n  lon: p.lon,\n  icon: \"car\",\n  iconColor: p.inZone ? \"green\" : \"red\"\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 900,
+    "y": 200,
+    "wires": [
+      [
+        "wm_map"
+      ]
+    ]
+  },
+  {
+    "id": "c3",
+    "type": "comment",
+    "z": "tab_gps",
+    "name": "3) Historique des positions (fichier JSONL)",
+    "info": "Chaque position est ajoutée au fichier trajets_gps.jsonl (chemin relatif au dossier de lancement de Node-RED).",
+    "x": 200,
+    "y": 330,
+    "wires": []
+  },
+  {
+    "id": "fn_jsonl",
+    "type": "function",
+    "z": "tab_gps",
+    "name": "Sérialiser (JSONL)",
+    "func": "// Une position = une ligne JSON (format JSONL) ajoutée au fichier\nmsg.payload = JSON.stringify(msg.payload);\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 650,
+    "y": 360,
+    "wires": [
+      [
+        "file_hist"
+      ]
+    ]
+  },
+  {
+    "id": "file_hist",
+    "type": "file",
+    "z": "tab_gps",
+    "name": "Écrire trajets_gps.jsonl",
+    "filename": "trajets_gps.jsonl",
+    "filenameType": "str",
+    "appendNewline": true,
+    "createDir": true,
+    "overwriteFile": "false",
+    "encoding": "none",
+    "x": 900,
+    "y": 360,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "c4",
+    "type": "comment",
+    "z": "tab_gps",
+    "name": "4) Géofence : alerte si l'objet sort de la zone",
+    "info": "Alerte uniquement au changement d'état. Publiée sur tracking/alert et affichée en notification dans le dashboard.",
+    "x": 200,
+    "y": 440,
+    "wires": []
+  },
+  {
+    "id": "fn_geo",
+    "type": "function",
+    "z": "tab_gps",
+    "name": "Détecter entrée/sortie",
+    "func": "// Alerte uniquement lors d'un CHANGEMENT d'état (entrée / sortie de zone)\nconst p = msg.payload;\nconst prev = flow.get('prevInZone');\nflow.set('prevInZone', p.inZone);\nif (prev === undefined || prev === p.inZone) { return null; }\nreturn [\n  { topic: \"tracking/alert\",\n    payload: { alerte: p.inZone ? \"entree_zone\" : \"sortie_zone\",\n               lat: p.lat, lon: p.lon, ts: p.ts } },\n  { topic: p.inZone ? \"Objet revenu dans la zone\" : \"ALERTE : l'objet a quitté la zone\",\n    payload: \"Position : \" + p.lat + \" , \" + p.lon }\n];",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 650,
+    "y": 480,
+    "wires": [
+      [
+        "mqtt_out_alert"
+      ],
+      [
+        "ui_toast_alert",
+        "dbg_alert"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_out_alert",
+    "type": "mqtt out",
+    "z": "tab_gps",
+    "name": "Publier tracking/alert",
+    "topic": "tracking/alert",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "mqtt_broker",
+    "x": 900,
+    "y": 460,
+    "wires": []
+  },
+  {
+    "id": "ui_toast_alert",
+    "type": "ui_toast",
+    "z": "tab_gps",
+    "position": "top right",
+    "displayTime": "6",
+    "highlight": "red",
+    "sendall": true,
+    "outputs": 0,
+    "ok": "OK",
+    "cancel": "",
+    "raw": false,
+    "className": "",
+    "topic": "",
+    "name": "Notification dashboard",
+    "x": 910,
+    "y": 510,
+    "wires": []
+  },
+  {
+    "id": "dbg_alert",
+    "type": "debug",
+    "z": "tab_gps",
+    "name": "Alerte",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 880,
+    "y": 560,
+    "wires": []
+  },
+  {
+    "id": "c5",
+    "type": "comment",
+    "z": "tab_gps",
+    "name": "5) Dashboard (http://localhost:1880/ui)",
+    "info": "Carte intégrée (iframe vers /worldmap), vitesse, coordonnées, état de la zone, boutons historique.",
+    "x": 200,
+    "y": 620,
+    "wires": []
+  },
+  {
+    "id": "fn_dash",
+    "type": "function",
+    "z": "tab_gps",
+    "name": "Préparer dashboard",
+    "func": "// 3 sorties : vitesse / coordonnées / état de la zone\nconst p = msg.payload;\nreturn [\n  { payload: p.speed },\n  { payload: p.lat.toFixed(5) + \" , \" + p.lon.toFixed(5) },\n  { payload: (p.inZone ? \"✅ Dans la zone\" : \"🚨 HORS ZONE\") +\n             \" (distance au centre : \" + p.distZone + \" m)\" }\n];",
+    "outputs": 3,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 650,
+    "y": 680,
+    "wires": [
+      [
+        "ui_gauge_speed",
+        "ui_chart_speed"
+      ],
+      [
+        "ui_text_pos"
+      ],
+      [
+        "ui_text_zone"
+      ]
+    ]
+  },
+  {
+    "id": "ui_gauge_speed",
+    "type": "ui_gauge",
+    "z": "tab_gps",
+    "name": "Vitesse",
+    "group": "ui_grp_info",
+    "order": 1,
+    "width": 0,
+    "height": 0,
+    "gtype": "gage",
+    "title": "Vitesse",
+    "label": "km/h",
+    "format": "{{value}}",
+    "min": 0,
+    "max": 120,
+    "colors": [
+      "#00b500",
+      "#e6e600",
+      "#ca3838"
+    ],
+    "seg1": "",
+    "seg2": "",
+    "diff": false,
+    "className": "",
+    "x": 900,
+    "y": 640,
+    "wires": []
+  },
+  {
+    "id": "ui_chart_speed",
+    "type": "ui_chart",
+    "z": "tab_gps",
+    "name": "Historique vitesse",
+    "group": "ui_grp_info",
+    "order": 4,
+    "width": 0,
+    "height": 0,
+    "label": "Vitesse (km/h)",
+    "chartType": "line",
+    "legend": "false",
+    "xformat": "HH:mm:ss",
+    "interpolate": "linear",
+    "nodata": "En attente de données",
+    "dot": false,
+    "ymin": "0",
+    "ymax": "80",
+    "removeOlder": "10",
+    "removeOlderPoints": "",
+    "removeOlderUnit": "60",
+    "cutout": 0,
+    "useOneColor": false,
+    "useUTC": false,
+    "colors": [
+      "#1f77b4",
+      "#aec7e8",
+      "#ff7f0e",
+      "#2ca02c",
+      "#98df8a",
+      "#d62728",
+      "#ff9896",
+      "#9467bd",
+      "#c5b0d5"
+    ],
+    "outputs": 1,
+    "useDifferentColor": false,
+    "className": "",
+    "x": 920,
+    "y": 690,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "ui_text_pos",
+    "type": "ui_text",
+    "z": "tab_gps",
+    "group": "ui_grp_info",
+    "order": 2,
+    "width": 0,
+    "height": 0,
+    "name": "Coordonnées",
+    "label": "Position",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "className": "",
+    "x": 910,
+    "y": 740,
+    "wires": []
+  },
+  {
+    "id": "ui_text_zone",
+    "type": "ui_text",
+    "z": "tab_gps",
+    "group": "ui_grp_info",
+    "order": 3,
+    "width": 0,
+    "height": 0,
+    "name": "État zone",
+    "label": "Zone",
+    "format": "{{msg.payload}}",
+    "layout": "col-center",
+    "className": "",
+    "x": 900,
+    "y": 790,
+    "wires": []
+  },
+  {
+    "id": "ui_map_tpl",
+    "type": "ui_template",
+    "z": "tab_gps",
+    "group": "ui_grp_map",
+    "name": "Carte (iframe worldmap)",
+    "order": 1,
+    "width": "12",
+    "height": "9",
+    "format": "<iframe src=\"/worldmap/\" style=\"width:100%;height:480px;border:0\"></iframe>",
+    "storeOutMessages": true,
+    "fwdInMessages": true,
+    "resendOnRefresh": true,
+    "templateScope": "local",
+    "className": "",
+    "x": 930,
+    "y": 840,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "c6",
+    "type": "comment",
+    "z": "tab_gps",
+    "name": "6) Zone autorisée (rayon réglable depuis le dashboard)",
+    "info": "Centre fixe, rayon 3000 m par défaut. Le cercle est dessiné sur la carte.",
+    "x": 200,
+    "y": 900,
+    "wires": []
+  },
+  {
+    "id": "inj_zone",
+    "type": "inject",
+    "z": "tab_gps",
+    "name": "Rayon initial 3000 m",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "",
+    "payload": "3000",
+    "payloadType": "num",
+    "x": 150,
+    "y": 960,
+    "wires": [
+      [
+        "fn_zone",
+        "ui_num_radius"
+      ]
+    ]
+  },
+  {
+    "id": "ui_num_radius",
+    "type": "ui_numeric",
+    "z": "tab_gps",
+    "name": "Rayon zone",
+    "label": "Rayon de la zone (m)",
+    "tooltip": "",
+    "group": "ui_grp_ctrl",
+    "order": 1,
+    "width": 0,
+    "height": 0,
+    "wrap": false,
+    "passthru": false,
+    "topic": "topic",
+    "topicType": "msg",
+    "format": "{{value}}",
+    "min": 500,
+    "max": 10000,
+    "step": 500,
+    "className": "",
+    "x": 400,
+    "y": 1010,
+    "wires": [
+      [
+        "fn_zone"
+      ]
+    ]
+  },
+  {
+    "id": "fn_zone",
+    "type": "function",
+    "z": "tab_gps",
+    "name": "Définir la zone",
+    "func": "// Définition de la zone autorisée (cercle) : centre fixe, rayon réglable\nconst radius = Number(msg.payload) || 3000;\nconst zone = { lat: 48.8566, lon: 2.3522, radius: radius };\nflow.set('zone', zone);\nmsg.payload = {\n  name: \"Zone autorisée\",\n  lat: zone.lat, lon: zone.lon, radius: zone.radius,\n  color: \"#2ecc71\", fillColor: \"#2ecc71\", fillOpacity: 0.1, weight: 2\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 650,
+    "y": 960,
+    "wires": [
+      [
+        "wm_map"
+      ]
+    ]
+  },
+  {
+    "id": "c7",
+    "type": "comment",
+    "z": "tab_gps",
+    "name": "7) Consulter / vider l'historique des trajets",
+    "info": "Le bouton relit le fichier JSONL et trace tout le trajet en bleu sur la carte.",
+    "x": 200,
+    "y": 1070,
+    "wires": []
+  },
+  {
+    "id": "btn_show",
+    "type": "ui_button",
+    "z": "tab_gps",
+    "name": "Afficher l'historique",
+    "group": "ui_grp_ctrl",
+    "order": 2,
+    "width": 0,
+    "height": 0,
+    "passthru": false,
+    "label": "Afficher l'historique",
+    "tooltip": "",
+    "color": "",
+    "bgcolor": "",
+    "className": "",
+    "icon": "",
+    "payload": "show",
+    "payloadType": "str",
+    "topic": "topic",
+    "topicType": "msg",
+    "x": 150,
+    "y": 1130,
+    "wires": [
+      [
+        "filein_hist"
+      ]
+    ]
+  },
+  {
+    "id": "filein_hist",
+    "type": "file in",
+    "z": "tab_gps",
+    "name": "Lire trajets_gps.jsonl",
+    "filename": "trajets_gps.jsonl",
+    "filenameType": "str",
+    "format": "utf8",
+    "chunk": false,
+    "sendError": true,
+    "encoding": "none",
+    "allProps": false,
+    "x": 400,
+    "y": 1130,
+    "wires": [
+      [
+        "fn_line"
+      ]
+    ]
+  },
+  {
+    "id": "fn_line",
+    "type": "function",
+    "z": "tab_gps",
+    "name": "Construire la polyligne",
+    "func": "// Construit la polyligne du trajet à partir du fichier JSONL\nif (msg.error || typeof msg.payload !== 'string') {\n  node.warn(\"Historique introuvable ou vide\");\n  return null;\n}\nconst pts = [];\nmsg.payload.split(\"\\n\").forEach(l => {\n  if (!l.trim()) { return; }\n  try {\n    const p = JSON.parse(l);\n    if (typeof p.lat === 'number' && typeof p.lon === 'number') { pts.push([p.lat, p.lon]); }\n  } catch (e) { /* ligne corrompue ignorée */ }\n});\nif (pts.length < 2) {\n  node.warn(\"Pas assez de points dans l'historique\");\n  return null;\n}\nmsg.payload = { name: \"Trajet historique\", line: pts, color: \"#3498db\", weight: 3 };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 650,
+    "y": 1130,
+    "wires": [
+      [
+        "wm_map"
+      ]
+    ]
+  },
+  {
+    "id": "btn_clear",
+    "type": "ui_button",
+    "z": "tab_gps",
+    "name": "Vider l'historique",
+    "group": "ui_grp_ctrl",
+    "order": 3,
+    "width": 0,
+    "height": 0,
+    "passthru": false,
+    "label": "Vider l'historique",
+    "tooltip": "",
+    "color": "",
+    "bgcolor": "",
+    "className": "",
+    "icon": "",
+    "payload": "clear",
+    "payloadType": "str",
+    "topic": "topic",
+    "topicType": "msg",
+    "x": 150,
+    "y": 1190,
+    "wires": [
+      [
+        "fn_clear"
+      ]
+    ]
+  },
+  {
+    "id": "fn_clear",
+    "type": "function",
+    "z": "tab_gps",
+    "name": "Effacer fichier + tracé",
+    "func": "// Sortie 1 : supprime le fichier d'historique / Sortie 2 : efface la ligne sur la carte\nreturn [\n  { payload: \"\" },\n  { payload: { name: \"Trajet historique\", deleted: true } }\n];",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 400,
+    "y": 1190,
+    "wires": [
+      [
+        "file_delete"
+      ],
+      [
+        "wm_map"
+      ]
+    ]
+  },
+  {
+    "id": "file_delete",
+    "type": "file",
+    "z": "tab_gps",
+    "name": "Supprimer trajets_gps.jsonl",
+    "filename": "trajets_gps.jsonl",
+    "filenameType": "str",
+    "appendNewline": false,
+    "createDir": false,
+    "overwriteFile": "delete",
+    "encoding": "none",
+    "x": 680,
+    "y": 1190,
+    "wires": [
+      []
+    ]
+  }
+]

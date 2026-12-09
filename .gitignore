@@ -1,0 +1,28 @@
+# Runtime data and Node-RED credentials
+trajets_gps.jsonl
+flows_cred.json
+flows_cred.json.backup
+*_cred.json
+
+# Local dependencies and environment files
+node_modules/
+.env
+.env.*
+!.env.example
+
+# Local reports, recordings, and installers
+*.docx
+*.mp4
+*.exe
+~$*.docx
+
+# Keep only the sanitized screenshots intended for the public README.
+img/*
+!img/readme/
+img/readme/*
+!img/readme/dashboard-in-zone.png
+!img/readme/dashboard-out-of-zone.png
+
+# OS/editor files
+.DS_Store
+Thumbs.db
